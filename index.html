@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ritten</title>
+<meta name="description" content="Rittenregistratie voor de Belastingdienst: offline, met adressen via PDOK en synchronisatie naar Google Sheets.">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ritten">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:#f2f2f7;--cell:#fff;--ink:#000;--sec:#3c3c4399;--ter:#3c3c434d;--sep:#c6c6c8;--fill:#7676801f;--fill2:#74748014;
+  --blue:#007aff;--green:#34c759;--orange:#ff9500;--red:#ff3b30;--indigo:#5856d6;--teal:#30b0c7;
+  --bar:rgba(249,249,249,.86);--shadow:0 8px 30px rgba(0,0,0,.12);
+  --top:env(safe-area-inset-top);--bot:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#000;--cell:#1c1c1e;--ink:#fff;--sec:#ebebf599;--ter:#ebebf54d;--sep:#38383a;--fill:#7676803d;--fill2:#7676802e;
+  --blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--indigo:#5e5ce6;--teal:#40c8e0;
+  --bar:rgba(22,22,24,.86);--shadow:0 8px 30px rgba(0,0,0,.5)}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{width:100%;border:0;background:transparent;padding:0;min-height:44px;font-size:17px;outline:none;-webkit-appearance:none;appearance:none}
+input::placeholder{color:var(--ter)}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+.group input:focus-visible,.group select:focus-visible{outline:none}
+.hide{display:none!important}
+.mut{color:var(--sec)}.small{font-size:13px}
+
+/* ---------- navigatiebalk ---------- */
+header{position:sticky;top:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);padding:calc(var(--top) + 8px) 16px 8px;border-bottom:.5px solid transparent;transition:border-color .2s}
+header.scrolled{border-bottom-color:var(--sep)}
+.hrow{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+header h1{font-size:34px;font-weight:700;letter-spacing:.37px;line-height:1.15;margin:4px 0 0}
+#sync{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:15px;background:var(--fill2);font-size:13px;font-weight:600;color:var(--sec);margin-bottom:6px;white-space:nowrap}
+#sync i{width:8px;height:8px;border-radius:50%;background:var(--ter);flex:none}
+#sync.ok i{background:var(--green)}#sync.wait i{background:var(--orange)}#sync.err i{background:var(--red)}#sync.busy i{background:var(--blue);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+main{max-width:680px;margin:0 auto;padding:6px 16px calc(100px + var(--bot))}
+section.view{display:none}section.view.on{display:block;animation:fade .2s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- gegroepeerde lijsten (iOS inset grouped) ---------- */
+.gh{font-size:13px;color:var(--sec);text-transform:uppercase;letter-spacing:-.08px;margin:22px 16px 7px}
+.gf{font-size:13px;color:var(--sec);margin:7px 16px 0;line-height:1.35}
+.group{background:var(--cell);border-radius:12px;overflow:visible;position:relative}
+.cell{display:flex;align-items:center;gap:12px;min-height:44px;padding:0 16px;position:relative}
+.cell+.cell::before,.cell+.acwrap::before,.acwrap+.cell::before,.acwrap+.acwrap::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.cell>label,.cell>.k{flex:none;min-width:96px;white-space:nowrap;color:var(--ink)}
+.cell>input,.cell>select{text-align:right;color:var(--sec)}
+.cell>input:focus{color:var(--ink)}
+.cell .v{margin-left:auto;color:var(--sec);text-align:right}
+.cell.tap{cursor:pointer}.cell.tap:active{background:var(--fill2)}
+.chev{width:8px;height:13px;flex:none;color:var(--ter);margin-left:4px}
+
+/* ---------- segmented control ---------- */
+.seg{display:grid;grid-template-columns:repeat(3,1fr);background:var(--fill);border-radius:9px;padding:2px;gap:2px;margin-top:14px}
+.seg button{height:32px;border-radius:7px;font-size:13px;font-weight:600;color:var(--ink);transition:background .2s,box-shadow .2s}
+.seg button.on{background:var(--cell);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)}
+@media (prefers-color-scheme:dark){.seg button.on{background:#636366}}
+
+/* ---------- adresvelden ---------- */
+.acwrap{position:relative;padding:8px 16px 6px}
+.acwrap .k{font-size:13px;color:var(--sec);display:flex;align-items:center;gap:6px}
+.acwrap .k b{width:9px;height:9px;border-radius:50%;display:inline-block}
+.ac{position:relative}
+.ac .inrow{display:flex;align-items:center;gap:4px}
+.ac .inrow input{min-height:36px}
+.ib{flex:none;width:36px;height:36px;border-radius:18px;display:grid;place-items:center;color:var(--blue)}
+.ib:active{background:var(--fill2)}
+.ib svg{width:22px;height:22px}
+.ib.on{color:var(--orange)}
+.ac ul{position:absolute;z-index:30;left:-16px;right:-16px;top:calc(100% + 6px);margin:0;padding:6px 0;list-style:none;background:var(--cell);border-radius:14px;box-shadow:var(--shadow),0 0 0 .5px var(--sep);max-height:340px;overflow:auto}
+.ac li{padding:10px 16px;cursor:pointer;line-height:1.3;display:flex;gap:12px;align-items:center}
+.ac li .ico{flex:none;width:30px;height:30px;border-radius:15px;display:grid;place-items:center;background:var(--fill2);color:var(--blue)}
+.ac li .ico svg{width:17px;height:17px}
+.ac li .ico.star{background:var(--orange);color:#fff}
+.ac li .t{flex:1}
+.ac li .t small{display:block;color:var(--sec);font-size:13px}
+.ac li[aria-selected=true],.ac li:active{background:var(--fill2)}
+.ac li.info{cursor:default;color:var(--sec);font-size:13px;padding:6px 16px}
+.ac li.head{cursor:default;font-size:13px;font-weight:600;color:var(--sec);padding:6px 16px 2px;text-transform:uppercase}
+
+/* ---------- kilometers ---------- */
+.kmbig{font-size:22px;font-weight:700;color:var(--blue);font-variant-numeric:tabular-nums}
+.kmhint{color:var(--orange);font-size:13px}
+
+/* ---------- snelkoppelingen ---------- */
+.quick{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 0;padding:0 16px 2px;scrollbar-width:none}
+.quick::-webkit-scrollbar{display:none}
+.quick button{flex:none;height:34px;padding:0 14px;border-radius:17px;background:var(--cell);font-size:15px;font-weight:600;color:var(--blue);display:flex;align-items:center;gap:6px}
+.quick button svg{width:16px;height:16px}
+
+/* ---------- knoppen ---------- */
+.btn{display:flex;align-items:center;justify-content:center;width:100%;height:50px;border-radius:14px;background:var(--blue);color:#fff;font-size:17px;font-weight:600}
+.btn:active{opacity:.75}.btn:disabled{opacity:.4}
+.btn.gray{background:var(--cell);color:var(--blue)}
+.btn.red{background:var(--cell);color:var(--red)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.err{color:var(--red);font-size:15px;min-height:20px;margin:12px 16px 0}
+.savebar{position:sticky;bottom:calc(66px + var(--bot));padding:12px 0 6px;margin-top:6px;background:linear-gradient(transparent,var(--bg) 35%)}
+.draft{font-size:12px;color:var(--sec);text-align:center;margin-top:7px}
+details.more{margin-top:22px}
+details.more summary{list-style:none;cursor:pointer;color:var(--blue);font-size:15px;padding:0 16px}
+details.more summary::-webkit-details-marker{display:none}
+details.more[open] summary{margin-bottom:7px}
+
+/* ---------- ritten-lijst ---------- */
+.filters{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:14px}
+.filters select{background:var(--cell);border-radius:10px;padding:0 34px 0 14px;min-height:40px;font-size:15px;font-weight:600;color:var(--blue);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23007aff' stroke-width='2'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+.stats div{background:var(--cell);border-radius:12px;padding:10px 12px}
+.stats b{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.stats span{font-size:12px;color:var(--sec)}
+.stats .c1 b{color:var(--blue)}.stats .c2 b{color:var(--indigo)}.stats .c3 b{color:var(--orange)}
+@media(max-width:400px){.stats{grid-template-columns:1fr 1fr}}
+.status{display:flex;align-items:center;gap:10px;margin-top:14px;padding:12px 16px;border-radius:12px;background:var(--cell);font-size:15px;font-weight:600}
+.status i{width:22px;height:22px;border-radius:11px;flex:none;display:grid;place-items:center;color:#fff;font-style:normal;font-size:13px;font-weight:800}
+.status.ok i{background:var(--green)}.status.bad i{background:var(--red)}
+.ride{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;padding:11px 16px;position:relative;cursor:pointer;align-items:center}
+.ride:active{background:var(--fill2)}
+.ride+.ride::before{content:"";position:absolute;top:0;left:62px;right:0;border-top:.5px solid var(--sep)}
+.ride .dot{grid-row:1/4;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:700;align-self:start;margin-top:2px}
+.dot.zakelijk{background:var(--blue)}.dot.woonwerk{background:var(--indigo)}.dot.prive{background:var(--orange)}
+.ride .nr{font:600 13px/1.2 ui-monospace,"SF Mono",Menlo,monospace;color:var(--sec);letter-spacing:.2px}
+.ride .km{grid-row:1/3;grid-column:3;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.ride .rt{grid-column:2;font-size:16px;font-weight:500;line-height:1.3}
+.ride .meta{grid-column:2/4;font-size:13px;color:var(--sec)}
+.ride .w{grid-column:2/4;color:var(--red);font-size:13px;font-weight:600}
+.unsynced{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange);margin-left:6px;vertical-align:middle}
+.empty{padding:40px 16px;text-align:center;color:var(--sec);background:var(--cell);border-radius:12px;margin-top:14px}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:4px}
+
+/* ---------- overzicht ---------- */
+.hero{background:var(--cell);border-radius:16px;padding:18px 16px;margin-top:14px}
+.hero .lbl{font-size:13px;color:var(--sec);font-weight:600;text-transform:uppercase}
+.hero .big{font-size:48px;font-weight:700;letter-spacing:-.5px;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
+.hero .big small{font-size:17px;color:var(--sec);font-weight:500;letter-spacing:0}
+.meter{height:10px;border-radius:5px;background:var(--fill);margin:12px 0 8px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:5px;background:var(--green);transition:width .4s}
+.meter.mid i{background:var(--orange)}.meter.over i{background:var(--red)}
+.mrow{display:grid;grid-template-columns:86px 1fr auto;gap:10px;align-items:center;padding:9px 16px;position:relative;font-size:15px}
+.mrow+.mrow::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
+.mrow .bars{display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--fill2)}
+.mrow .bars i{display:block;height:100%}
+.mrow b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;min-width:60px}
+.mrow.tot{font-weight:700}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--sec);margin:8px 16px 0}
+.legend span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
+
+/* ---------- instellingen ---------- */
+.kv{display:contents}
+.adr{display:flex;align-items:center;gap:12px;padding:9px 16px;position:relative}
+.adr+.adr::before{content:"";position:absolute;top:0;left:58px;right:0;border-top:.5px solid var(--sep)}
+.adr .ico{flex:none;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:var(--fill2);color:var(--sec)}
+.adr .ico.star{background:var(--orange);color:#fff}
+.adr .ico svg{width:17px;height:17px}
+.adr .t{flex:1;line-height:1.25}
+.adr .t b{display:block;font-weight:600}
+.adr .t small{color:var(--sec);font-size:13px}
+.adr button{color:var(--blue);font-size:15px;padding:6px 2px}
+.adr button.del{color:var(--red)}
+.safe{display:grid;grid-template-columns:auto 1fr;gap:0 12px;align-items:center}
+
+/* ---------- tabbalk ---------- */
+nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:.5px solid var(--sep);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:var(--bot)}
+nav button{height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:500;color:#999}
+nav button svg{width:26px;height:26px}
+nav button.on{color:var(--blue)}
+
+/* ---------- sheet & toast ---------- */
+#sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;animation:fade .2s}
+#sheet>div{width:100%;max-width:680px;padding:0 8px calc(8px + var(--bot));max-height:92vh;overflow:auto;animation:up .25s ease}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.as{background:var(--bar);-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);border-radius:14px;overflow:hidden;margin-bottom:8px}
+.as .ttl{padding:14px 16px;text-align:center;font-size:13px;color:var(--sec);line-height:1.35}
+.as .ttl b{display:block;font-size:15px;color:var(--ink);margin-bottom:2px}
+.as button{display:block;width:100%;height:56px;font-size:20px;color:var(--blue);border-top:.5px solid var(--sep)}
+.as button.red{color:var(--red)}
+.as button.bold{font-weight:600}
+.as.cancel button{border:0;font-weight:600}
+.pane{background:var(--bg);border-radius:14px;padding:16px;margin-bottom:8px}
+.pane h2{font-size:20px;font-weight:700;margin:0 0 4px;text-align:center}
+.pane p{margin:0 0 6px;text-align:center;color:var(--sec);font-size:14px}
+#toast{position:fixed;left:50%;transform:translate(-50%,-10px);top:calc(var(--top) + 10px);z-index:50;background:var(--cell);color:var(--ink);box-shadow:var(--shadow),0 0 0 .5px var(--sep);padding:11px 18px;border-radius:22px;font-weight:600;font-size:15px;max-width:90vw;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;display:flex;align-items:center;gap:8px}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="hrow"><h1 id="ttl">Nieuwe rit</h1><button id="sync" type="button" aria-live="polite"><i></i><span>Laden…</span></button></div>
+</header>
+
+<main>
+<!-- ============ RIT ============ -->
+<section class="view on" id="v-rit">
+  <div class="quick" id="quick"></div>
+  <form id="f" novalidate autocomplete="off">
+    <div class="seg" id="seg" role="tablist" aria-label="Soort rit">
+      <button type="button" data-s="zakelijk" class="on">Zakelijk</button>
+      <button type="button" data-s="woonwerk">Woon-werk</button>
+      <button type="button" data-s="prive">Privé</button>
+    </div>
+
+    <div class="gh">Route</div>
+    <div class="group">
+      <div class="cell"><label for="d">Datum</label><input type="date" id="d"></div>
+      <div class="acwrap"><div class="k"><b style="background:var(--green)"></b>Van</div>
+        <div class="ac" data-for="v"><div class="inrow"><input id="v" placeholder="Postcode + nr. of straat, plaats" enterkeyhint="next">
+          <button type="button" class="ib favbtn" data-t="v" aria-label="Vertrekadres bewaren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
+          <button type="button" class="ib gps" data-t="v" aria-label="Huidige locatie als vertrekadres"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.5 21z"/></svg></button></div></div></div>
+      <div class="acwrap"><div class="k"><b style="background:var(--red)"></b>Naar</div>
+        <div class="ac" data-for="n"><div class="inrow"><input id="n" placeholder="Postcode + nr. of straat, plaats" enterkeyhint="next">
+          <button type="button" class="ib favbtn" data-t="n" aria-label="Aankomstadres bewaren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></button>
+          <button type="button" class="ib gps" data-t="n" aria-label="Huidige locatie als aankomstadres"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 3L3 10.5l7.5 2.9L13.5 21z"/></svg></button></div></div></div>
+    </div>
+
+    <div class="gh">Kilometerstand</div>
+    <div class="group">
+      <div class="cell"><label for="b">Begin</label><input id="b" inputmode="numeric" pattern="[0-9]*" placeholder="48210"></div>
+      <div class="cell"><label for="e">Eind</label><input id="e" inputmode="numeric" pattern="[0-9]*" placeholder="48262"></div>
+      <div class="cell"><span class="k">Afstand</span><span class="v kmbig" id="km">0 km</span></div>
+    </div>
+    <div class="gf kmhint" id="kmhint"></div>
+
+    <div class="gh" id="rl">Bezochte relatie en doel</div>
+    <div class="group" id="relw"><div class="acwrap" style="padding-top:2px;padding-bottom:2px"><div class="ac" data-for="r" data-kind="rel"><input id="r" placeholder="Bijv. Klant B.V. – overleg" enterkeyhint="done"></div></div></div>
+
+    <details class="more" id="more"><summary>Afwijkende route toevoegen</summary>
+      <div class="group"><div class="cell"><input id="ro" placeholder="Alleen als je niet de gebruikelijke route reed" style="text-align:left;color:var(--ink)"></div></div>
+    </details>
+    <div class="err" id="ferr" role="alert"></div>
+    <div class="savebar">
+      <button class="btn" type="submit" id="save">Rit opslaan</button>
+      <div class="draft" id="draft">Wat je invult wordt meteen op je telefoon bewaard.</div>
+    </div>
+  </form>
+</section>
+
+<!-- ============ RITTEN ============ -->
+<section class="view" id="v-ritten">
+  <div class="filters"><select id="ly" aria-label="Jaar"></select><select id="lm" aria-label="Maand"></select></div>
+  <div class="stats" id="lsum"></div>
+  <div id="lstat"></div>
+  <div id="list"></div>
+  <div class="btns"><button class="btn" type="button" id="pdf">PDF</button><button class="btn gray" type="button" id="csv">CSV-bestand</button></div>
+  <div class="gf">Ritnummers lopen per jaar op volgorde van datum (bijv. 2026_00001). Tik op een rit om hem te wijzigen of te verwijderen.</div>
+</section>
+
+<!-- ============ OVERZICHT ============ -->
+<section class="view" id="v-over">
+  <div class="filters"><select id="oy" aria-label="Jaar"></select><span></span></div>
+  <div class="hero">
+    <div class="lbl">Privé-kilometers</div>
+    <div class="big"><span id="opk">0</span> <small>van 500 km</small></div>
+    <div class="meter" id="omet"><i style="width:0"></i></div>
+    <div class="small mut" id="omsg"></div>
+  </div>
+  <div class="gh">Per maand</div>
+  <div class="group" id="otb"></div>
+  <div class="legend"><span style="--c:var(--blue)">Zakelijk</span><span style="--c:var(--indigo)">Woon-werk</span><span style="--c:var(--orange)">Privé</span></div>
+  <div class="gh">Vergoeding</div>
+  <div class="group" id="ovg"></div>
+  <div id="otf" class="hide"></div>
+</section>
+
+<!-- ============ INSTELLINGEN ============ -->
+<section class="view" id="v-inst">
+  <div class="gh">Veiligheid van je gegevens</div>
+  <div class="group" id="c-safe"></div>
+
+  <div class="gh">Opgeslagen adressen</div>
+  <div class="group" id="adrs"></div>
+  <div class="btns" style="grid-template-columns:1fr"><button class="btn gray" type="button" id="addadr">+ Adres toevoegen</button></div>
+  <div class="gf">Tik op de ster bij een adresveld om het te bewaren. Bewaarde adressen verschijnen bovenaan zodra je in een adresveld tikt, ook offline.</div>
+
+  <div class="gh">Voertuig</div>
+  <form id="vf" novalidate>
+    <div class="group">
+      <div class="cell"><label for="vm">Merk</label><input id="vm" placeholder="Volkswagen"></div>
+      <div class="cell"><label for="vt">Type</label><input id="vt" placeholder="ID.3"></div>
+      <div class="cell"><label for="vk">Kenteken</label><input id="vk" placeholder="AB-123-C" style="text-transform:uppercase"></div>
+      <div class="cell"><label for="va">Soort auto</label><select id="va" style="text-align:right;text-align-last:right;color:var(--sec)"><option value="zaak">Auto van de zaak</option><option value="prive">Privéauto</option></select></div>
+      <div class="cell"><label for="v1">In gebruik vanaf</label><input type="date" id="v1"></div>
+      <div class="cell"><label for="v2">In gebruik tot</label><input type="date" id="v2"></div>
+      <div class="cell"><label for="vb">Bestuurder</label><input id="vb" placeholder="Naam"></div>
+      <div class="cell"><label for="vr">Tarief per km</label><input id="vr" inputmode="decimal" placeholder="0,25"></div>
+    </div>
+    <div class="btns" style="grid-template-columns:1fr"><button class="btn" type="submit">Voertuig opslaan</button></div>
+  </form>
+
+  <div class="gh">Google Sheets</div>
+  <div class="group">
+    <div class="cell"><label for="su">Web-app-URL</label><input id="su" inputmode="url" placeholder="https://script.google.com/…"></div>
+    <div class="cell"><label for="st">Sleutel</label><input id="st" placeholder="Uit tabblad Instellingen"></div>
+  </div>
+  <div class="btns"><button class="btn" type="button" id="ssave">Opslaan en testen</button><button class="btn gray" type="button" id="snow">Nu synchroniseren</button></div>
+  <div class="group" id="sinfo" style="margin-top:14px"></div>
+  <div class="gf">Ritten worden altijd eerst op je telefoon bewaard. Zodra er verbinding is, gaan ze automatisch naar je eigen Google Sheet.</div>
+
+  <div class="gh">Back-up</div>
+  <div class="btns" style="margin-top:0"><button class="btn gray" type="button" id="bdl">Downloaden</button><button class="btn gray" type="button" id="bimp">Terugzetten</button></div>
+  <input type="file" id="bfile" accept="application/json,.json" class="hide">
+  <div class="gf" id="binfo"></div>
+
+  <div class="gh">Prullenbak</div>
+  <div class="group" id="trash"></div>
+
+  <div class="gh">Op je beginscherm</div>
+  <div class="group"><div class="cell" style="padding:12px 16px;font-size:15px;line-height:1.4">iPhone: open in Safari › Deel › Zet op beginscherm. Android: Chrome › ⋮ › App installeren. Open de app daarna altijd via het icoon.</div></div>
+  <div class="gf">Geen keurmerk-systeem. Leg ritten direct vast en bewaar je registratie zeven jaar. Woon-werk telt voor de bijtelling als zakelijk, voor de btw als privé. Adressen via de Locatieserver van PDOK (Kadaster). Versie <span id="ver"></span>.</div>
+</section>
+</main>
+
+<nav id="nav">
+  <button type="button" data-v="rit" class="on"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 14.5h-2V13H7.5v-2H11V7.5h2V11h3.5v2H13z"/></svg>Nieuwe rit</button>
+  <button type="button" data-v="ritten"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm0 5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm0 5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM8 6h13v2H8zm0 5h13v2H8zm0 5h13v2H8z"/></svg>Ritten</button>
+  <button type="button" data-v="over"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h4v8H3zm7-6h4v14h-4zm7 3h4v11h-4z"/></svg>Overzicht</button>
+  <button type="button" data-v="inst"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.3 7.3 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.3 7.3 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.3 7.3 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.3 7.3 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>Instellingen</button>
+</nav>
+
+<div id="sheet" class="hide" role="dialog" aria-modal="true"><div id="sheetin"></div></div>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
